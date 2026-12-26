@@ -30,7 +30,3 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Optional review UI dependencies and build output
-ui/node_modules/
-ui/dist/
