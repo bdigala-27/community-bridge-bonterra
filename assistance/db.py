@@ -101,13 +101,19 @@ def rollback_quietly(conn: sqlite3.Connection) -> None:
             pass
 
 
-def begin_immediate(conn: sqlite3.Connection) -> None:
+@contextmanager
+def write_transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """Acquire the writer lock before reading state and commit before returning."""
     try:
         conn.execute("BEGIN IMMEDIATE")
+        yield
+        conn.execute("COMMIT")
     except sqlite3.OperationalError as exc:
         if is_busy_error(exc):
-            raise AppError("BUSY", "Database is busy; please retry.", retryable=True) from exc
+            raise AppError("BUSY", "Database is busy. Please retry.", retryable=True) from exc
         raise
+    finally:
+        rollback_quietly(conn)  # No-op after successful commit.
 
 
 def load_schema_statements() -> list[str]:

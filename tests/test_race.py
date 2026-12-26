@@ -207,3 +207,38 @@ def test_lock_contention_returns_retryable_busy(fresh_db: Path, actors: dict[str
     )
     assert approved.status == "Approved"
     assert raw_summary(fresh_db, "cb", "cb_rent") == (10_000, 0, 990_000)
+
+
+def test_concurrent_creation_reuses_request(fresh_db: Path, actors: dict[str, Actor]) -> None:
+    gate = Barrier(2, timeout=10)
+
+    def submit() -> str:
+        gate.wait()
+        return stage_request(fresh_db, actors, "cb", "Pending", client_key="same-intent")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(submit) for _ in range(2)]
+        first, second = [future.result(timeout=15) for future in futures]
+
+    assert first == second
+    conn = sqlite3.connect(fresh_db)
+    try:
+        assert conn.execute("SELECT id, status FROM requests").fetchall() == [(first, "Pending")]
+    finally:
+        conn.close()
+
+
+def test_concurrent_approval_of_one_request(fresh_db: Path, actors: dict[str, Actor]) -> None:
+    request_id = stage_request(fresh_db, actors, "ra", "Pending", amount_cents=20_000)
+    gate = Barrier(2, timeout=10)
+
+    def approve() -> str:
+        gate.wait()
+        return _outcome(lambda: approve_request(
+            fresh_db, actors["ra_manager"], ByRequestInput(request_id=request_id)
+        ))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(approve) for _ in range(2)]
+        assert sorted(f.result(timeout=15) for f in futures) == ["INVALID_STATE", "OK"]
+    assert raw_summary(fresh_db, "ra", "ra_rent") == (20_000, 0, 30_000)

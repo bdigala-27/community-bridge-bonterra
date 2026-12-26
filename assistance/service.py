@@ -24,10 +24,8 @@ from assistance.contracts import (
 )
 from assistance.db import (
     DEFAULT_BUSY_TIMEOUT_MS,
-    begin_immediate,
     db_connection,
-    is_busy_error,
-    rollback_quietly,
+    write_transaction,
     utc_now_iso,
 )
 from assistance.errors import AppError
@@ -235,8 +233,7 @@ def create_request(
         raise AppError("INVALID_INPUT", "Purpose must be 1 to 500 trimmed characters.")
 
     with db_connection(db_path, busy_timeout_ms=busy_timeout_ms) as conn:
-        try:
-            begin_immediate(conn)
+        with write_transaction(conn):
             existing = conn.execute(
                 """
                 SELECT id, participant_id, fund_id, purpose, amount_cents, status, created_at
@@ -258,7 +255,6 @@ def create_request(
                         "Client key was already used with different request details.",
                     )
                 result = _row_to_request(existing)
-                conn.execute("COMMIT")
                 return result
 
             participant = conn.execute(
@@ -302,19 +298,7 @@ def create_request(
 
             created_row = _fetch_scoped_request_row(conn, actor.org_id, request_id)
             result = _row_to_request(created_row)
-            conn.execute("COMMIT")
             return result
-        except AppError:
-            rollback_quietly(conn)
-            raise
-        except sqlite3.OperationalError as exc:
-            rollback_quietly(conn)
-            if is_busy_error(exc):
-                raise AppError("BUSY", "Database is busy; please retry.", retryable=True) from exc
-            raise
-        except Exception:
-            rollback_quietly(conn)
-            raise
 
 
 def approve_request(
@@ -327,8 +311,7 @@ def approve_request(
 ) -> RequestRecord:
     require_role(actor, MANAGER_ONLY)
     with db_connection(db_path, busy_timeout_ms=busy_timeout_ms) as conn:
-        try:
-            begin_immediate(conn)
+        with write_transaction(conn):
             current = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             if str(current["status"]) != "Pending":
                 raise AppError("INVALID_STATE", "Approval requires a pending request.")
@@ -358,19 +341,7 @@ def approve_request(
 
             updated = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             result = _row_to_request(updated)
-            conn.execute("COMMIT")
             return result
-        except AppError:
-            rollback_quietly(conn)
-            raise
-        except sqlite3.OperationalError as exc:
-            rollback_quietly(conn)
-            if is_busy_error(exc):
-                raise AppError("BUSY", "Database is busy; please retry.", retryable=True) from exc
-            raise
-        except Exception:
-            rollback_quietly(conn)
-            raise
 
 
 def reject_request(
@@ -383,8 +354,7 @@ def reject_request(
 ) -> RequestRecord:
     require_role(actor, MANAGER_ONLY)
     with db_connection(db_path, busy_timeout_ms=busy_timeout_ms) as conn:
-        try:
-            begin_immediate(conn)
+        with write_transaction(conn):
             current = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             if str(current["status"]) != "Pending":
                 raise AppError("INVALID_STATE", "Rejection requires a pending request.")
@@ -406,19 +376,7 @@ def reject_request(
 
             updated = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             result = _row_to_request(updated)
-            conn.execute("COMMIT")
             return result
-        except AppError:
-            rollback_quietly(conn)
-            raise
-        except sqlite3.OperationalError as exc:
-            rollback_quietly(conn)
-            if is_busy_error(exc):
-                raise AppError("BUSY", "Database is busy; please retry.", retryable=True) from exc
-            raise
-        except Exception:
-            rollback_quietly(conn)
-            raise
 
 
 def record_payment(
@@ -431,8 +389,7 @@ def record_payment(
 ) -> RequestRecord:
     require_role(actor, FINANCE_ONLY)
     with db_connection(db_path, busy_timeout_ms=busy_timeout_ms) as conn:
-        try:
-            begin_immediate(conn)
+        with write_transaction(conn):
             current = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             if str(current["status"]) != "Approved":
                 raise AppError("INVALID_STATE", "Payment requires an approved request.")
@@ -454,16 +411,4 @@ def record_payment(
 
             updated = _fetch_scoped_request_row(conn, actor.org_id, params.request_id)
             result = _row_to_request(updated)
-            conn.execute("COMMIT")
             return result
-        except AppError:
-            rollback_quietly(conn)
-            raise
-        except sqlite3.OperationalError as exc:
-            rollback_quietly(conn)
-            if is_busy_error(exc):
-                raise AppError("BUSY", "Database is busy; please retry.", retryable=True) from exc
-            raise
-        except Exception:
-            rollback_quietly(conn)
-            raise
