@@ -211,7 +211,8 @@ def create_server(db_path: Path, actor: Actor) -> Server:
                 )
             )
         arguments = {} if req.params.arguments is None else req.params.arguments
-        result = _execute_tool(spec, db_path, actor, arguments)
+        # A SQLite lock wait must not stall unrelated calls on this session.
+        result = await asyncio.to_thread(_execute_tool, spec, db_path, actor, arguments)
         return types.ServerResult(result)
 
     # Register directly so unknown tools propagate McpError as a JSON-RPC protocol error

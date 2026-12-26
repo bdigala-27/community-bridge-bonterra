@@ -238,3 +238,32 @@ def test_cli_demo_twice_preserves_configured_database(fresh_db, actors, monkeypa
         assert main() == 0
         assert "Paid 0 30000 970000" in " ".join(capsys.readouterr().out.replace(",", "").split())
         assert fresh_db.read_bytes() == before
+
+
+def test_same_session_reads_while_write_waits_for_lock(fresh_db: Path) -> None:
+    import sqlite3
+
+    async def scenario() -> None:
+        params = build_server_params("cb_worker", fresh_db)
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                lock = sqlite3.connect(fresh_db)
+                try:
+                    lock.execute("BEGIN IMMEDIATE")
+                    # Both calls use one stdio session. The read can finish before
+                    # the five-second busy timeout even though the write cannot.
+                    pending = asyncio.create_task(session.call_tool("create_request", {
+                        "participant_id": "cb_p1", "fund_id": "cb_rent",
+                        "purpose": "Rent", "amount_cents": 100, "client_key": "parallel",
+                    }))
+                    await asyncio.sleep(0)  # Queue the write before the read.
+                    result = await asyncio.wait_for(session.call_tool("list_requests", {}), 3)
+                    assert parse_tool_result(result)["data"]["requests"] == []
+                    assert not pending.done()
+                finally:
+                    lock.close()
+                created = parse_tool_result(await asyncio.wait_for(pending, 5))
+                assert created["data"]["status"] == "Pending"
+
+    asyncio.run(scenario())
