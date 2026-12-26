@@ -1,0 +1,26 @@
+[project]
+name = "community-bridge-assistance"
+version = "0.1.0"
+description = "Local headless MCP server for nonprofit emergency assistance funding"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+    "mcp==1.30.0",
+    "pydantic==2.14.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25.0,<2.0.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["assistance"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
