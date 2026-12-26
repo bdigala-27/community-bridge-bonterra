@@ -8,12 +8,14 @@ import os
 import sys
 import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from assistance.db import REPO_ROOT, resolve_db_path
+from assistance.reset import reset_database
 
 EXPECTED_TOOLS = {
     "list_participants",
@@ -175,7 +177,10 @@ async def run_demo(db_path: Path | None = None, *, client_key: str | None = None
 
 def main() -> int:
     try:
-        result = asyncio.run(run_demo())
+        # Each run owns its fixtures, even when DB_PATH points to a populated DB.
+        with TemporaryDirectory(prefix="community-bridge-") as directory:
+            path = reset_database(Path(directory) / "demo.db")
+            result = asyncio.run(run_demo(path))
     except Exception as exc:
         print(f"Demo failed: {exc}", file=sys.stderr)
         return 1

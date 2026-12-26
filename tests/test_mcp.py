@@ -225,3 +225,16 @@ def test_appendix_a1_story_reject_errors_and_schemas(fresh_db: Path) -> None:
                 }
 
     asyncio.run(scenario())
+
+
+def test_cli_demo_twice_preserves_configured_database(fresh_db, actors, monkeypatch, capsys):
+    from assistance.demo import main
+    from tests.conftest import stage_request
+
+    stage_request(fresh_db, actors, "cb", "Paid")
+    before = fresh_db.read_bytes()
+    monkeypatch.setenv("DB_PATH", str(fresh_db))
+    for _ in range(2):
+        assert main() == 0
+        assert "Paid 0 30000 970000" in " ".join(capsys.readouterr().out.replace(",", "").split())
+        assert fresh_db.read_bytes() == before
