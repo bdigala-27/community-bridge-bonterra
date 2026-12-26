@@ -5,6 +5,8 @@ description = "Local headless MCP server for nonprofit emergency assistance fund
 readme = "README.md"
 requires-python = "==3.12.*"
 dependencies = [
+    "starlette==1.11.2",
+    "uvicorn==0.58.0",
     "mcp==1.30.0",
     "jsonschema==4.26.0",
     "pydantic==2.14.4",

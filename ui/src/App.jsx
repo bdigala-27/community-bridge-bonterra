@@ -739,7 +739,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>DB: <code>{dbPath || ".data/assistance.db"}</code></span>
+        <span>DB: <code>{dbPath || ".data/ui-demo.db"}</code></span>
         <span>Every action launches <code>python -m assistance.server</code> over stdio with the active <code>STAFF_ID</code>.</span>
       </footer>
 

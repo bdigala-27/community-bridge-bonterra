@@ -10,7 +10,7 @@ from assistance.web_api import create_app
 
 
 def test_web_api_end_to_end_role_flow(fresh_db: Path, monkeypatch) -> None:
-    monkeypatch.setenv("DB_PATH", str(fresh_db))
+    monkeypatch.setattr("assistance.web_api.UI_DB_PATH", fresh_db)
     client = TestClient(create_app())
 
     actors_res = client.get("/api/actors")
@@ -97,3 +97,15 @@ def test_web_api_end_to_end_role_flow(fresh_db: Path, monkeypatch) -> None:
         "paid_cents": 30_000,
         "available_cents": 970_000,
     }
+
+
+def test_reset_only_affects_demo_database(fresh_db: Path, monkeypatch, tmp_path: Path) -> None:
+    demo = tmp_path / "ui-demo.db"
+    monkeypatch.setenv("DB_PATH", str(fresh_db))
+    monkeypatch.setattr("assistance.web_api.UI_DB_PATH", demo)
+    before = fresh_db.read_bytes()
+    with TestClient(create_app()) as client:
+        assert client.post("/api/reset").status_code == 200
+        assert client.get("/api/actors").json()["db_path"] == str(demo)
+    assert demo.is_file()
+    assert fresh_db.read_bytes() == before

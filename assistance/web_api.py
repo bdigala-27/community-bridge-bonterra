@@ -1,7 +1,7 @@
 """Local HTTP-to-MCP bridge server for the interactive review UI.
 
 Every API call spawns the real stdio MCP server (`python -m assistance.server`)
-with the selected STAFF_ID and shared DB_PATH so RBAC, nonprofit isolation,
+with the selected STAFF_ID and dedicated UI database so RBAC, nonprofit isolation,
 validation, and transactions are executed identically to any MCP client.
 """
 
@@ -25,11 +25,12 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from assistance.db import REPO_ROOT, resolve_db_path
+from assistance.db import REPO_ROOT
 from assistance.demo import build_server_params, parse_tool_result
 from assistance.errors import StartupError
 from assistance.reset import reset_database
 
+UI_DB_PATH = REPO_ROOT / ".data" / "ui-demo.db"
 UI_DIST_DIR = REPO_ROOT / "ui" / "dist"
 
 ACTORS: list[dict[str, Any]] = [
@@ -85,17 +86,16 @@ ACTORS: list[dict[str, Any]] = [
 
 
 def _ensure_db_exists() -> Path:
-    db_path = resolve_db_path()
+    db_path = UI_DB_PATH
     if not db_path.is_file():
         raise StartupError(
-            f"Database file not found at '{db_path}'. Click 'Reset Fixtures' or run "
-            "'python -m assistance.reset' first."
+            f"Database file not found at '{db_path}'. Click 'Reset Fixtures' to initialize the demo."
         )
     return db_path
 
 
 async def get_actors(_request: Request) -> JSONResponse:
-    db_path = resolve_db_path()
+    db_path = UI_DB_PATH
     return JSONResponse(
         {
             "actors": ACTORS,
@@ -238,7 +238,7 @@ async def call_mcp_tool(request: Request) -> JSONResponse:
 
 async def reset_fixtures(_request: Request) -> JSONResponse:
     try:
-        path = reset_database(resolve_db_path())
+        path = reset_database(UI_DB_PATH)
     except Exception as exc:
         return JSONResponse({"error": f"Reset failed: {exc}"}, status_code=500)
     return JSONResponse({"ok": True, "db_path": str(path)})
@@ -282,17 +282,8 @@ app = create_app()
 
 
 def main() -> int:
-    try:
-        db_path = resolve_db_path()
-        if not db_path.is_file():
-            print(
-                f"Note: DB not found at '{db_path}'. Click 'Reset Fixtures' in the UI "
-                "or run 'python -m assistance.reset'.",
-                file=sys.stderr,
-            )
-    except StartupError as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
-        return 1
+    if not UI_DB_PATH.is_file():
+        reset_database(UI_DB_PATH)
 
     print("Starting Community Bridge Web UI + MCP Bridge on http://127.0.0.1:8000")
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")

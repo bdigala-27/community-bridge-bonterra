@@ -1,4 +1,23 @@
-# Community Bridge
+# Community Bridge · local UI demo
+
+Use `main` for the headless assessment. This branch adds a React interface and a localhost bridge that calls the same MCP tools as the command-line demo.
+
+## Launch the browser demo
+
+From the repository root with Node.js 22 or 24, npm, uv and Python 3.12 installed, run
+
+```sh
+uv sync --locked --python 3.12
+npm ci --prefix ui
+npm run build --prefix ui
+uv run --locked python -m assistance.web_api
+```
+
+Open [Community Bridge](http://127.0.0.1:8000). Choose Case Worker and submit a $300 request (30000 cents). Switch to Program Manager to approve it, then Finance Officer to pay it. With fresh fixtures, $9,700 remains available after both approval and payment.
+
+The UI initializes its own `.data/ui-demo.db` on first launch. **Reset Fixtures** clears only this demo database. It ignores the backend DB_PATH. The role selector simulates staff identities and provides no HTTP authentication. Keep the demo on localhost with synthetic data.
+
+## Headless workflow
 
 A local MCP server for emergency assistance. Approval reserves money. Payment transfers that reservation from committed to paid, so the available balance stays the same.
 
@@ -65,7 +84,7 @@ All roles can read their own nonprofit's data. Only the trusted launcher selects
 
 ## Verification and AI assistance
 
-**143 tests passed** on Linux with Python 3.12.16, SQLite 3.55.0 and the locked dependencies. The demo regression first failed against a populated database, then passed twice with the original file unchanged. See [§5](SPEC.md#5-acceptance-and-traceability) for requirement coverage.
+**145 tests passed on this branch** (143 on main plus two bridge tests) on Linux with Python 3.12.16, SQLite 3.55.0 and the locked dependencies. The demo regression first failed against a populated database, then passed twice with the original file unchanged. See [§5](SPEC.md#5-acceptance-and-traceability) for requirement coverage.
 
 | Prompt excerpt | AI contribution | Independent check |
 |---|---|---|
