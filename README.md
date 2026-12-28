@@ -1,12 +1,12 @@
 # Community Bridge
 
-A local MCP server for emergency assistance. Approval reserves money. Payment transfers that reservation from committed to paid, so the available balance stays the same.
+A local MCP server for emergency assistance. On a $10,000 fund, approving $300 leaves $9,700 available. Paying it moves the same $300 from committed to paid.
 
-[Current specification and test mapping](SPEC.md) · [Original plan and examples](docs/initial-spec.md) · [Database schema](assistance/schema.sql)
+[Requirements and tests](SPEC.md) · [Original specification and plan](https://github.com/bdigala-27/community-bridge-bonterra/blob/431c4a509e006138300fd2d3ead930265d55ca0c/SPEC.md) · [Database schema](assistance/schema.sql)
 
-## Run the demo and tests
+## Quick start
 
-From the repository root, use uv with Python 3.12 and SQLite 3.37 or newer. Runtime and test dependencies are pinned in [pyproject.toml](pyproject.toml) and [uv.lock](uv.lock).
+Run from the repository root with uv, Python 3.12 and SQLite 3.37+. [pyproject.toml](pyproject.toml) and [uv.lock](uv.lock) pin dependencies.
 
 ```sh
 uv sync --locked --python 3.12
@@ -14,7 +14,7 @@ uv run --locked python -m assistance.demo
 uv run --locked pytest -q
 ```
 
-The demo seeds its own temporary database, discovers nine tools and starts separate worker, manager and finance processes. It ignores the persistent database even when DB_PATH is set. Run it repeatedly without resetting anything.
+The demo discovers nine tools and launches a separate stdio process for each role. It creates a temporary database on every run and leaves your configured database untouched.
 
 | John's $300 rent request | Committed | Paid | Available |
 |---|---:|---:|---:|
@@ -61,18 +61,32 @@ The server waits for MCP messages on stdin. Use the demo for a human-readable wa
 | Community Bridge | cb_worker | cb_manager | cb_finance |
 | River Aid | ra_worker | ra_manager | ra_finance |
 
-All roles can read their own nonprofit's data. Only the trusted launcher selects staff. Restart to switch identity. For example, call `list_funds`, then `get_fund_summary` with `{"fund_id":"cb_rent"}` as cb_manager.
+Restart the server to switch identity. As `cb_manager`, try `get_fund_summary` with `{"fund_id":"cb_rent"}`.
+
+## How a call reaches the database
+
+```mermaid
+flowchart TD
+    A["Trusted launcher"] -->|"STAFF_ID at startup"| B["Staff lookup"]
+    B -->|"Role and nonprofit"| C["MCP server"]
+    D["Client over stdio"] --> C
+    C --> E["Validate input and check role"]
+    E --> F["Read within nonprofit"]
+    E --> G["Write within nonprofit and transaction"]
+    F --> H[("SQLite")]
+    G --> H
+```
 
 ## Verification and AI assistance
 
-**143 tests passed** on Linux with Python 3.12.16, SQLite 3.55.0 and the locked dependencies. The demo regression first failed against a populated database, then passed twice with the original file unchanged. See [§5](SPEC.md#5-acceptance-and-traceability) for requirement coverage.
+**143 tests passed, zero failures or skips** on Linux with Python 3.12.16 and SQLite 3.55.0. The stdio demo reproduced the balances above. [Acceptance checks](SPEC.md#acceptance-checks) map each requirement to code and tests.
 
-| Prompt excerpt | AI contribution | Independent check |
+| Task and prompt excerpt | AI suggestion or correction | Evidence |
 |---|---|---|
-| “what is the requirement” | Derive balances from Approved and Paid rows | Compare the brief's $9,700 result with the demo and the three-participant test's fixed expected balances. |
-| “implementing and testing” | Lock before checking funds and guard the state update | Two independent connections race for $500. The tests require one approval and one funding refusal, then inspect the rows directly. |
-| “make all the required changes, test them” | Isolate demo fixtures after a second run left a Pending row | The regression checks successful runs and compares database bytes before and after each run. |
+| Analysis · “what is the requirement” | Derive commitments from Approved rows and spending from Paid rows. | The brief predicts $9,700 available at both steps. The demo confirmed it, and the three-participant test checks each balance against fixed values. |
+| Implementation · “add all of these complications and examples into the md file” | Acquire the SQLite write lock before reading available funds. | Two connections raced to reserve $300 each from $500. Direct SQL checks confirmed one approval, one pending request and $200 left. |
+| Debugging · “make all the required changes, test them” | A second demo run left an extra Pending row. Move the demo to disposable fixtures. | The regression failed before the fix. Afterward, two runs succeeded and the existing database stayed byte-for-byte identical. |
 
-**Estimated active time** is approximately 125 minutes, including about 120 minutes of prior planning, AI interaction, development and testing, plus roughly five minutes for this revision and verification.
+**Active time.** The estimate through the first fixes was 125 minutes, including about 120 minutes for planning, AI interaction, development and testing. Later review and documentation time was not separately recorded.
 
-**Limits and next priorities.** SQLite serializes writers across funds. If contention grows, evaluate per-fund locking in PostgreSQL. Before remote use, replace fixture selection with OAuth and membership checks as described in the specification. No HTTP service, real payments or external identity provider were tested.
+**Limits and next steps.** SQLite serializes writes across funds. Consider per-fund locks in PostgreSQL if contention grows. Remote authentication and real payments are outside this exercise.
